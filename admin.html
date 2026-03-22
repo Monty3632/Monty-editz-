@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Monty Editz Pro</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+  margin:0;
+  font-family:sans-serif;
+  background:#0f172a;
+  color:#fff;
+}
+
+/* HEADER */
+header{
+  background:#111827;
+  padding:15px;
+  display:flex;
+  justify-content:space-between;
+}
+
+button{
+  padding:8px 12px;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+}
+
+.container{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:10px;
+  padding:10px;
+}
+
+/* CARD */
+.card{
+  background:#1f2937;
+  border-radius:10px;
+  overflow:hidden;
+}
+
+.card img{
+  width:100%;
+  height:120px;
+  object-fit:cover;
+}
+
+.card-content{
+  padding:8px;
+}
+
+.btn{
+  background:#22c55e;
+  padding:5px 8px;
+  border-radius:6px;
+  color:#000;
+  text-decoration:none;
+  font-size:12px;
+}
+
+/* LOGIN */
+.login-box{
+  display:flex;
+  flex-direction:column;
+  padding:20px;
+}
+
+input{
+  padding:10px;
+  margin:5px 0;
+  border-radius:6px;
+  border:none;
+}
+
+/* ADMIN PANEL */
+.panel{
+  display:none;
+  padding:10px;
+}
+
+.actions button{
+  margin:2px;
+  font-size:12px;
+}
+
+.edit{background:#3b82f6;}
+.delete{background:#ef4444;}
+.logout{background:#facc15;}
+
+@media(max-width:600px){
+  .card img{height:100px;}
+}
+</style>
+
+</head>
+<body>
+
+<header>
+  <h3>Monty Editz</h3>
+  <button onclick="logout()" class="logout">Logout</button>
+</header>
+
+<!-- LOGIN -->
+<div class="login-box" id="loginBox">
+  <h3>Admin Login</h3>
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- ADMIN PANEL -->
+<div class="panel" id="panel">
+
+  <input id="title" placeholder="Title">
+  <input type="file" id="file">
+  <input id="link" placeholder="Download Link">
+  <button onclick="uploadPost()">Upload</button>
+  <button onclick="updatePost()">Update</button>
+
+  <div class="container" id="posts"></div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// 🔴 Firebase config
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// 🔴 Cloudinary
+const CLOUD_NAME = "YOUR_CLOUD_NAME";
+const UPLOAD_PRESET = "YOUR_PRESET";
+
+let editId=null;
+
+// LOGIN
+window.login = function(){
+  let email=document.getElementById("email").value;
+  let pass=document.getElementById("password").value;
+
+  signInWithEmailAndPassword(auth,email,pass)
+  .then(()=>{
+    alert("Login Success 🔥");
+  })
+  .catch(()=>alert("Wrong Login"));
+}
+
+// LOGOUT
+window.logout = function(){
+  signOut(auth);
+}
+
+// AUTH CHECK
+onAuthStateChanged(auth,user=>{
+  if(user){
+    document.getElementById("loginBox").style.display="none";
+    document.getElementById("panel").style.display="block";
+    loadPosts();
+  } else {
+    document.getElementById("loginBox").style.display="block";
+    document.getElementById("panel").style.display="none";
+  }
+});
+
+// LOAD POSTS
+async function loadPosts(){
+  let container=document.getElementById("posts");
+  container.innerHTML="";
+
+  const snap=await getDocs(collection(db,"posts"));
+
+  snap.forEach(d=>{
+    let p=d.data();
+
+    container.innerHTML+=`
+    <div class="card">
+      <img src="${p.img}">
+      <div class="card-content">
+        <b>${p.title}</b><br>
+        <a href="${p.link}" class="btn">Download</a><br>
+
+        <div class="actions">
+          <button class="edit" onclick="editPost('${d.id}','${p.title}','${p.link}')">Edit</button>
+          <button class="delete" onclick="deletePost('${d.id}')">Delete</button>
+        </div>
+
+      </div>
+    </div>`;
+  });
+}
+
+// UPLOAD
+window.uploadPost = async function(){
+
+  let file=document.getElementById("file").files[0];
+
+  let formData=new FormData();
+  formData.append("file",file);
+  formData.append("upload_preset",UPLOAD_PRESET);
+
+  let res=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,{
+    method:"POST",
+    body:formData
+  });
+
+  let data=await res.json();
+
+  await addDoc(collection(db,"posts"),{
+    title:document.getElementById("title").value,
+    img:data.secure_url,
+    link:document.getElementById("link").value
+  });
+
+  alert("Uploaded 🚀");
+  loadPosts();
+}
+
+// DELETE
+window.deletePost = async function(id){
+  await deleteDoc(doc(db,"posts",id));
+  loadPosts();
+}
+
+// EDIT
+window.editPost = function(id,title,link){
+  editId=id;
+  document.getElementById("title").value=title;
+  document.getElementById("link").value=link;
+}
+
+// UPDATE
+window.updatePost = async function(){
+  await updateDoc(doc(db,"posts",editId),{
+    title:document.getElementById("title").value,
+    link:document.getElementById("link").value
+  });
+
+  alert("Updated ✏️");
+  loadPosts();
+}
+
+</script>
+
+</body>
+</html>
